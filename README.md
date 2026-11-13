@@ -1,0 +1,211 @@
+# surgical-be
+
+Backend API for the surgical ERP, built with **Node.js + TypeScript + Express 5**,
+**Prisma 7** on **PostgreSQL**, **Zod** for validation and **Winston** for logging.
+
+## Requirements
+
+- Node.js >= 20
+- PostgreSQL (local or Docker)
+
+## Getting started
+
+```bash
+npm install            # also runs `prisma generate`
+cp .env.example .env   # then adjust DATABASE_URL if needed
+npm run db:migrate     # create/apply migrations
+npm run dev            # start with hot reload
+```
+
+The API listens on `http://localhost:4000` by default.
+
+> **Local database used by `.env.example`**
+> `postgresql://surgical:surgical@localhost:5433/surgical_be`
+> This points at the existing `surgical-erp-db` Postgres container (host port
+> `5433`), with a dedicated `surgical_be` database. Update `DATABASE_URL` if you
+> prefer another instance.
+
+### Production
+
+```bash
+npm run build          # prisma generate + tsc -> dist/
+npm run db:deploy      # apply pending migrations
+npm start              # node dist/index.js
+```
+
+## Scripts
+
+| Script              | Description                                  |
+| ------------------- | -------------------------------------------- |
+| `npm run dev`       | Run with hot reload (`tsx watch`)            |
+| `npm run build`     | Generate Prisma Client and compile to `dist/` |
+| `npm start`         | Run the compiled server                      |
+| `npm run typecheck` | Type-check without emitting                  |
+| `npm run db:generate` | Regenerate Prisma Client                   |
+| `npm run db:migrate`  | Create and apply a migration in development |
+| `npm run db:deploy`   | Apply migrations in production             |
+| `npm run db:push`     | Push schema without a migration            |
+| `npm run db:reset`    | Reset the database and re-apply migrations |
+| `npm run db:studio`   | Open Prisma Studio                          |
+
+## Health endpoints
+
+Health probes are intentionally **unversioned and mounted at the root**, following
+common production practice (Kubernetes probes, Docker `HEALTHCHECK`, load
+balancers). They are not part of the `/api/v1` business API.
+
+| Endpoint           | Description                                                 |
+| ------------------ | ----------------------------------------------------------- |
+| `GET /health`      | Readiness check: API **and** PostgreSQL. `503` if the DB is down. |
+| `GET /health/live` | Liveness check: no external dependencies.                    |
+
+Example response:
+
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-11-13T05:39:46.826Z",
+  "uptimeSeconds": 2.18,
+  "environment": "development",
+  "checks": {
+    "database": { "status": "up", "latencyMs": 2.77 }
+  }
+}
+```
+
+## Project structure
+
+```
+prisma/
+  schema.prisma          # datasource, generator, models
+  migrations/            # SQL migrations
+src/
+  app.ts                 # Express app (middleware + routes)
+  index.ts               # Server bootstrap and graceful shutdown
+  config/env.ts          # Environment variables validated with Zod
+  controllers/
+    inventory.controller.ts  # Inventory request handlers
+  lib/
+    api-error.ts         # ApiError helpers (400/401/403/404/409/...)
+    logger.ts            # Winston logger (+ http child logger)
+    prisma.ts            # PrismaClient singleton with pg driver adapter
+    validation/
+      inventory.ts       # Zod schemas for inventory input/output
+  middleware/
+    error-handler.ts     # Central error handling / JSON error shape
+    not-found.ts         # 404 handler
+    request-logger.ts    # Request id + access logging
+    validate.ts          # Zod request validation middleware
+  routes/
+    index.ts             # Business API router (mounted at /api/v1)
+    inventory.route.ts   # REST routes for /api/v1/inventory
+    health.route.ts      # Operational health/liveness routes (mounted at /health)
+  generated/prisma/      # Generated Prisma Client (git-ignored)
+```
+
+## Inventory API
+
+Mounted at `/api/v1/inventory`.
+
+| Method   | Path        | Description                              |
+| -------- | ----------- | ---------------------------------------- |
+| `GET`    | `/`         | List all items (newest first)            |
+| `POST`   | `/`         | Create an item                           |
+| `GET`    | `/:id`      | Get one item                             |
+| `PATCH`  | `/:id`      | Partially update an item                 |
+| `DELETE` | `/:id`      | Delete an item                           |
+
+`POST` body:
+
+```json
+{
+  "productName": "Scalpel",
+  "code": "scl-01",
+  "quantity": 10,
+  "description": "No. 10 blade",
+  "status": "AVAILABLE"
+}
+```
+
+Notes:
+
+- `code` is unique and normalized to uppercase; duplicates return `409`.
+- `status` is `AVAILABLE` or `OUT_OF_STOCK`.
+- `PATCH` accepts any subset of the `POST` fields.
+- `DELETE` returns `204 No Content`.
+- Invalid bodies/ids return `400` with field-level `details`; unknown ids return `404`.
+
+## Validation with Zod
+
+Use the `validate` middleware to parse and sanitize `body`, `query` or `params`.
+Parsed data replaces the original input, so subsequent middleware and handlers
+receive coerced, validated values.
+
+```ts
+import { Router } from "express";
+import { z } from "zod";
+
+import { validate } from "../middleware/validate.js";
+
+const createPatientSchema = z.object({
+  name: z.string().min(1),
+  age: z.coerce.number().int().min(0),
+});
+
+export const patientRouter = Router();
+
+patientRouter.post(
+  "/",
+  validate({ body: createPatientSchema }),
+  (req, res) => {
+    const input = req.body as z.infer<typeof createPatientSchema>;
+    res.status(201).json(input);
+  },
+);
+```
+
+Invalid input automatically returns `400`:
+
+```json
+{
+  "error": {
+    "code": "BAD_REQUEST",
+    "message": "Validation failed",
+    "details": [{ "path": "name", "message": "Too small: expected string to have >=1 characters", "code": "too_small" }]
+  },
+  "requestId": "..."
+}
+```
+
+Then mount the router in `src/routes/index.ts`:
+
+```ts
+apiRouter.use("/patients", patientRouter);
+```
+
+## Logging
+
+Winston writes human-friendly, colorized logs in development and JSON logs in
+production. Log level is controlled by `LOG_LEVEL`. Every response carries an
+`x-request-id` header (honouring an incoming one) that is included in access and
+error logs and in JSON error bodies.
+
+```ts
+import { logger } from "./lib/logger.js";
+
+logger.info("Something happened", { orderId: "abc" });
+logger.error("Something failed", { error });
+```
+
+## Environment variables
+
+| Variable       | Required | Default       | Description                                  |
+| -------------- | -------- | ------------- | -------------------------------------------- |
+| `DATABASE_URL` | yes      | –             | PostgreSQL connection string                 |
+| `PORT`         | no       | `4000`        | HTTP port                                    |
+| `NODE_ENV`     | no       | `development` | `development`, `test` or `production`        |
+| `LOG_LEVEL`    | no       | `info`        | `error`…`silly`                              |
+| `CORS_ORIGIN`  | no       | `*`           | Comma-separated allowed origins, or `*`      |
+
+Environment variables are validated at startup by `src/config/env.ts`; the
+process exits with a clear message if anything is missing or invalid.
