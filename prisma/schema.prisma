@@ -61,16 +61,16 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id          String    @id @default(cuid())
+  id          String     @id @default(cuid())
   invoiceId   String
-  inventoryId String
+  inventoryId String?
   productName String
   unitPrice   Float
   quantity    Int
   lineTotal   Float
 
-  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  inventory   Inventory @relation(fields: [inventoryId], references: [id])
+  invoice     Invoice    @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  inventory   Inventory? @relation(fields: [inventoryId], references: [id], onDelete: SetNull)
 
   @@map("invoice_items")
 }

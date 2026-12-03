@@ -106,6 +106,12 @@ export const deleteInventory: RequestHandler = async (req, res) => {
       throw ApiError.notFound(`Inventory item ${id} not found`);
     }
 
+    if (isPrismaError(error, "P2003")) {
+      throw ApiError.conflict(
+        "Cannot delete inventory item because it is referenced by other records",
+      );
+    }
+
     throw error;
   }
 };
