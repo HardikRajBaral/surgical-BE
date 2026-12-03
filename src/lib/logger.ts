@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import winston from "winston";
 
 import { env } from "../config/env.js";
@@ -7,7 +10,10 @@ const { combine, timestamp, printf, colorize, errors, json, splat } =
 
 const isProduction = env.NODE_ENV === "production";
 
-const devFormat = combine(
+const logDir = path.resolve(process.cwd(), env.LOG_DIR);
+fs.mkdirSync(logDir, { recursive: true });
+
+const devConsoleFormat = combine(
   colorize(),
   timestamp({ format: "HH:mm:ss" }),
   errors({ stack: true }),
@@ -18,18 +24,38 @@ const devFormat = combine(
   }),
 );
 
-const prodFormat = combine(
+const structuredFormat = combine(
   timestamp(),
   errors({ stack: true }),
   splat(),
   json(),
 );
 
+const MAX_LOG_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_LOG_FILES = 5;
+
 export const logger = winston.createLogger({
   level: env.LOG_LEVEL,
-  format: isProduction ? prodFormat : devFormat,
+  format: structuredFormat,
   defaultMeta: { service: "surgical-be" },
-  transports: [new winston.transports.Console()],
+  transports: [
+    new winston.transports.Console({
+      format: isProduction ? structuredFormat : devConsoleFormat,
+    }),
+    new winston.transports.File({
+      filename: path.join(logDir, "combined.log"),
+      format: structuredFormat,
+      maxsize: MAX_LOG_FILE_BYTES,
+      maxFiles: MAX_LOG_FILES,
+    }),
+    new winston.transports.File({
+      filename: path.join(logDir, "error.log"),
+      level: "error",
+      format: structuredFormat,
+      maxsize: MAX_LOG_FILE_BYTES,
+      maxFiles: MAX_LOG_FILES,
+    }),
+  ],
   exitOnError: false,
 });
 

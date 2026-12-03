@@ -18,6 +18,7 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["error", "warn", "info", "http", "verbose", "debug", "silly"])
     .default("info"),
+  LOG_DIR: z.string().min(1).default("logs"),
   CORS_ORIGIN: z.string().default("*"),
   SELLER_COMPANY_NAME: z.string().min(1).default("Surgical Supplies Pvt. Ltd."),
   SELLER_ADDRESS: z.string().min(1).default("Kathmandu, Nepal"),
