@@ -8,7 +8,7 @@ export const CreateInventorySchema = z.object({
   productName: z.string().min(1, "Product name is required"),
   code: z.string().min(1, "Product code is required").toUpperCase(),
   quantity: z.int().nonnegative("Quantity must be 0 or greater"),
-  description: z.string().min(1, "Description is required"),
+  price: z.number().nonnegative("Price must be 0 or greater"),
   status: StatusSchema,
 });
 
