@@ -26,27 +26,51 @@ model AppSetting {
 }
 
 model Inventory{
-  id            String   @id @default(cuid())
-  code          String   @unique
+  id            String        @id @default(cuid())
+  code          String        @unique
   productName   String
   quantity      Int
   status        Status
   price         Float
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  invoiceItems  InvoiceItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@map("inventory")
 }
 
 model Invoice {
-  id            String   @id @default(cuid())
-  invoiceNumber String   @unique
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
   vatNumber     String?
   companyName   String
   customerName  String
+  subtotal      Float
+  vatRate       Float         @default(13)
+  vatAmount     Float
   totalAmount   Float
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  sellerName    String
+  sellerAddress String
+  sellerVat     String?
+  sellerPhone   String?
+  items         InvoiceItem[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 
   @@map("invoice")
+}
+
+model InvoiceItem {
+  id          String    @id @default(cuid())
+  invoiceId   String
+  inventoryId String
+  productName String
+  unitPrice   Float
+  quantity    Int
+  lineTotal   Float
+
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  inventory   Inventory @relation(fields: [inventoryId], references: [id])
+
+  @@map("invoice_items")
 }

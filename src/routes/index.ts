@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import { inventoryRouter } from "./inventory.route.js";
+import { invoiceRouter } from "./invoice.route.js";
 
 /**
  * Business API, mounted at `/api/v1`.
@@ -11,3 +12,4 @@ import { inventoryRouter } from "./inventory.route.js";
 export const apiRouter = Router();
 
 apiRouter.use("/inventory", inventoryRouter);
+apiRouter.use("/invoices", invoiceRouter);

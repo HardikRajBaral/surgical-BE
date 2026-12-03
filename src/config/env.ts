@@ -19,6 +19,17 @@ const envSchema = z.object({
     .enum(["error", "warn", "info", "http", "verbose", "debug", "silly"])
     .default("info"),
   CORS_ORIGIN: z.string().default("*"),
+  SELLER_COMPANY_NAME: z.string().min(1).default("Surgical Supplies Pvt. Ltd."),
+  SELLER_ADDRESS: z.string().min(1).default("Kathmandu, Nepal"),
+  SELLER_VAT_NUMBER: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  SELLER_PHONE: z
+    .string()
+    .optional()
+    .transform((v) => v?.trim() || undefined),
+  DEFAULT_VAT_PERCENT: z.coerce.number().min(0).max(100).default(13),
 });
 
 const parsed = envSchema.safeParse(process.env);
