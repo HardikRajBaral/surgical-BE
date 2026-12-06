@@ -15,6 +15,77 @@ function isPrismaError(error: unknown, code: string): boolean {
   );
 }
 
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * GET /api/v1/inventory/analytics/countries
+ * Aggregates inventory stock, valuation, and billed sales by import country.
+ */
+export const getCountryAnalytics: RequestHandler = async (_req, res) => {
+  const items = await prisma.inventory.findMany({
+    include: {
+      invoiceItems: {
+        select: {
+          quantity: true,
+          lineTotal: true,
+        },
+      },
+    },
+  });
+
+  const byCountry = new Map<
+    string,
+    {
+      country: string;
+      skuCount: number;
+      availableCount: number;
+      outOfStockCount: number;
+      totalUnits: number;
+      stockValue: number;
+      unitsSold: number;
+      salesRevenue: number;
+    }
+  >();
+
+  for (const item of items) {
+    const country = item.country.trim() || "Unknown";
+    const entry = byCountry.get(country) ?? {
+      country,
+      skuCount: 0,
+      availableCount: 0,
+      outOfStockCount: 0,
+      totalUnits: 0,
+      stockValue: 0,
+      unitsSold: 0,
+      salesRevenue: 0,
+    };
+
+    entry.skuCount += 1;
+    if (item.status === "AVAILABLE" && item.quantity > 0) {
+      entry.availableCount += 1;
+    } else {
+      entry.outOfStockCount += 1;
+    }
+    entry.totalUnits += item.quantity;
+    entry.stockValue = round2(entry.stockValue + item.price * item.quantity);
+
+    for (const sold of item.invoiceItems) {
+      entry.unitsSold += sold.quantity;
+      entry.salesRevenue = round2(entry.salesRevenue + sold.lineTotal);
+    }
+
+    byCountry.set(country, entry);
+  }
+
+  const summary = [...byCountry.values()].sort(
+    (a, b) => b.stockValue - a.stockValue || b.skuCount - a.skuCount,
+  );
+
+  res.json(summary);
+};
+
 /**
  * GET /api/v1/inventory
  * Lists every inventory item, newest first.

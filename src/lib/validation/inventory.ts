@@ -7,6 +7,7 @@ export const StatusSchema = z.enum(["AVAILABLE", "OUT_OF_STOCK"]);
 export const CreateInventorySchema = z.object({
   productName: z.string().min(1, "Product name is required"),
   code: z.string().min(1, "Product code is required").toUpperCase(),
+  country: z.string().trim().min(1, "Import country is required"),
   quantity: z.int().nonnegative("Quantity must be 0 or greater"),
   price: z.number().nonnegative("Price must be 0 or greater"),
   status: StatusSchema,

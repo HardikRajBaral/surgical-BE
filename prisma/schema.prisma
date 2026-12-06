@@ -29,6 +29,7 @@ model Inventory{
   id            String        @id @default(cuid())
   code          String        @unique
   productName   String
+  country       String        @default("Unknown")
   quantity      Int
   status        Status
   price         Float

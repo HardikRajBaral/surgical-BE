@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   createInventory,
   deleteInventory,
+  getCountryAnalytics,
   getInventoryById,
   listInventory,
   updateInventory,
@@ -17,6 +18,7 @@ import { validate } from "../middleware/validate.js";
 export const inventoryRouter = Router();
 
 inventoryRouter.get("/", listInventory);
+inventoryRouter.get("/analytics/countries", getCountryAnalytics);
 
 inventoryRouter.post(
   "/",
