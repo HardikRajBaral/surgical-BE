@@ -5,6 +5,7 @@ import { ApiError } from "../lib/api-error.js";
 import { prisma } from "../lib/prisma.js";
 import type {
   CreateInventoryInput,
+  ListInventoryQuery,
   UpdateInventoryInput,
 } from "../lib/validation/inventory.js";
 
@@ -88,10 +89,27 @@ export const getCountryAnalytics: RequestHandler = async (_req, res) => {
 
 /**
  * GET /api/v1/inventory
- * Lists every inventory item, newest first.
+ * Lists inventory items (newest first), optionally filtered by search, status, or country.
  */
-export const listInventory: RequestHandler = async (_req, res) => {
+export const listInventory: RequestHandler = async (req, res) => {
+  const { search, status, country } = req.query as ListInventoryQuery;
+
+  const where: Prisma.InventoryWhereInput = {
+    ...(status ? { status } : {}),
+    ...(country ? { country: { equals: country, mode: "insensitive" } } : {}),
+    ...(search
+      ? {
+          OR: [
+            { productName: { contains: search, mode: "insensitive" } },
+            { code: { contains: search, mode: "insensitive" } },
+            { country: { contains: search, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+
   const inventory = await prisma.inventory.findMany({
+    where,
     orderBy: { createdAt: "desc" },
   });
 

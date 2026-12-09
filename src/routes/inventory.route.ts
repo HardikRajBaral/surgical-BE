@@ -11,13 +11,18 @@ import {
 import {
   CreateInventorySchema,
   InventoryIdParamsSchema,
+  ListInventoryQuerySchema,
   UpdateInventorySchema,
 } from "../lib/validation/inventory.js";
 import { validate } from "../middleware/validate.js";
 
 export const inventoryRouter = Router();
 
-inventoryRouter.get("/", listInventory);
+inventoryRouter.get(
+  "/",
+  validate({ query: ListInventoryQuerySchema }),
+  listInventory,
+);
 inventoryRouter.get("/analytics/countries", getCountryAnalytics);
 
 inventoryRouter.post(

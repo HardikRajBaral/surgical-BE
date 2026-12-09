@@ -21,6 +21,21 @@ export const InventoryIdParamsSchema = z.object({
 // Used for PATCH /api/v1/inventory/:id — every field is optional
 export const UpdateInventorySchema = CreateInventorySchema.partial();
 
+// Query parameters for GET /api/v1/inventory
+export const ListInventoryQuerySchema = z.object({
+  search: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
+  status: StatusSchema.optional(),
+  country: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => v || undefined),
+});
+
 // Full inventory shape including DB-generated fields (useful for API responses)
 export const InventorySchema = CreateInventorySchema.extend({
   id: z.string().cuid(),
@@ -31,5 +46,6 @@ export const InventorySchema = CreateInventorySchema.extend({
 // Inferred TypeScript types
 export type CreateInventoryInput = z.infer<typeof CreateInventorySchema>;
 export type UpdateInventoryInput = z.infer<typeof UpdateInventorySchema>;
+export type ListInventoryQuery = z.infer<typeof ListInventoryQuerySchema>;
 export type InventoryResponse = z.infer<typeof InventorySchema>;
 
