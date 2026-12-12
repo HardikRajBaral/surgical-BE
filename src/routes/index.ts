@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { authRouter } from "./auth.route.js";
 import { inventoryRouter } from "./inventory.route.js";
 import { invoiceRouter } from "./invoice.route.js";
 
@@ -11,5 +12,6 @@ import { invoiceRouter } from "./invoice.route.js";
  */
 export const apiRouter = Router();
 
+apiRouter.use("/auth", authRouter);
 apiRouter.use("/inventory", inventoryRouter);
 apiRouter.use("/invoices", invoiceRouter);

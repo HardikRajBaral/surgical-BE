@@ -11,8 +11,11 @@ import {
   InvoiceIdParamsSchema,
 } from "../lib/validation/invoice.js";
 import { validate } from "../middleware/validate.js";
+import { requireAuth } from "../middleware/require-auth.js";
 
 export const invoiceRouter = Router();
+
+invoiceRouter.use(requireAuth);
 
 invoiceRouter.get("/", listInvoices);
 

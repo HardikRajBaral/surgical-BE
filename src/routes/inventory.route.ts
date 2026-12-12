@@ -15,8 +15,11 @@ import {
   UpdateInventorySchema,
 } from "../lib/validation/inventory.js";
 import { validate } from "../middleware/validate.js";
+import { requireAuth } from "../middleware/require-auth.js";
 
 export const inventoryRouter = Router();
+
+inventoryRouter.use(requireAuth);
 
 inventoryRouter.get(
   "/",
