@@ -44,6 +44,7 @@ npm start              # node dist/index.js
 | `npm run db:generate` | Regenerate Prisma Client                   |
 | `npm run db:migrate`  | Create and apply a migration in development |
 | `npm run db:deploy`   | Apply migrations in production             |
+| `npm run db:seed`     | Seed/update the env auth user              |
 | `npm run db:push`     | Push schema without a migration            |
 | `npm run db:reset`    | Reset the database and re-apply migrations |
 | `npm run db:studio`   | Open Prisma Studio                          |
@@ -135,6 +136,51 @@ Notes:
 - `DELETE` returns `204 No Content`.
 - Invalid bodies/ids return `400` with field-level `details`; unknown ids return `404`.
 
+## Authentication API
+
+Mounted at `/api/v1/auth`. Login returns a short-lived **access token** and a
+long-lived **refresh token**. Send the access token as
+`Authorization: Bearer <accessToken>` to protected endpoints. When it expires,
+exchange the refresh token for a new pair.
+
+| Method | Path          | Description                                      |
+| ------ | ------------- | ------------------------------------------------ |
+| `POST` | `/login`      | `{ username, password }` -> token pair           |
+| `POST` | `/refresh`    | `{ refreshToken }` -> rotated token pair         |
+| `POST` | `/logout`     | `{ refreshToken }` -> revoke that token (`204`)  |
+| `POST` | `/logout-all` | Revoke all active refresh tokens (`204`, auth)   |
+| `GET`  | `/me`         | Current user (auth)                              |
+
+Login response:
+
+```json
+{
+  "accessToken": "eyJhbGciOi...",
+  "accessTokenExpiresAt": "2026-12-12T12:15:00.000Z",
+  "refreshToken": "4f2c...",
+  "refreshTokenExpiresAt": "2027-01-11T12:00:00.000Z",
+  "user": { "id": "ckx...", "username": "vitamed" }
+}
+```
+
+Notes:
+
+- Access and refresh tokens are standard **JWT**s (`HS256`, issuer `surgical-be`)
+  with `type` claims (`access` / `refresh`) to prevent cross-use.
+- Refresh-token sessions are stored in `refresh_tokens` keyed by the JWT `jti`.
+- Refresh tokens are **rotated** on every refresh; the old one is revoked.
+- Reusing an already-revoked refresh token revokes the user's whole session family.
+- `inventory` and `invoices` routers are protected with `requireAuth`; the
+  `/health` probes and the `/auth/login`, `/auth/refresh`, `/auth/logout`
+  endpoints remain public.
+- Protect any other router with `requireAuth`:
+
+```ts
+import { requireAuth } from "../middleware/require-auth.js";
+
+invoiceRouter.use(requireAuth);
+```
+
 ## Validation with Zod
 
 Use the `validate` middleware to parse and sanitize `body`, `query` or `params`.
@@ -206,6 +252,11 @@ logger.error("Something failed", { error });
 | `NODE_ENV`     | no       | `development` | `development`, `test` or `production`        |
 | `LOG_LEVEL`    | no       | `info`        | `error`…`silly`                              |
 | `CORS_ORIGIN`  | no       | `*`           | Comma-separated allowed origins, or `*`      |
+| `AUTH_USERNAME` | no      | `vitamed`     | Seeded single user's username                |
+| `AUTH_PASSWORD` | no      | `vitamed@care`| Seeded single user's password                |
+| `AUTH_SECRET`  | no       | dev secret    | HMAC secret for access tokens (16+ chars)    |
+| `AUTH_ACCESS_TOKEN_TTL_MINUTES` | no | `15` | Access token lifetime in minutes          |
+| `AUTH_REFRESH_TOKEN_TTL_DAYS`   | no | `30` | Refresh token lifetime in days            |
 
 Environment variables are validated at startup by `src/config/env.ts`; the
 process exits with a clear message if anything is missing or invalid.

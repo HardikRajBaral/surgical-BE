@@ -31,6 +31,14 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v?.trim() || undefined),
   DEFAULT_VAT_PERCENT: z.coerce.number().min(0).max(100).default(13),
+  AUTH_USERNAME: z.string().trim().min(1).default("vitamed"),
+  AUTH_PASSWORD: z.string().min(1).default("vitamed@care"),
+  AUTH_SECRET: z
+    .string()
+    .min(16, "AUTH_SECRET must be at least 16 characters")
+    .default("vitamed-surgical-erp-dev-secret-change-in-production"),
+  AUTH_ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().positive().default(15),
+  AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().positive().default(30),
 });
 
 const parsed = envSchema.safeParse(process.env);
