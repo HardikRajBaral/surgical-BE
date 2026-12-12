@@ -260,3 +260,51 @@ logger.error("Something failed", { error });
 
 Environment variables are validated at startup by `src/config/env.ts`; the
 process exits with a clear message if anything is missing or invalid.
+
+## Deployment (Render + Vercel)
+
+This repo includes `render.yaml` for the API. The frontend repo includes
+`vercel.json` for the SPA.
+
+### 1. Backend on Render
+
+1. Push this repo (including `render.yaml`) to GitHub `main`.
+2. In Render: **New → Blueprint**, connect `HardikRajBaral/surgical-BE`, and apply.
+3. Set the secret environment variables when prompted:
+   - `DATABASE_URL` — the existing Prisma Postgres connection string.
+   - `AUTH_USERNAME` / `AUTH_PASSWORD` — production login credentials.
+   - `CORS_ORIGIN` — your Vercel URL (use `*` for the first deploy, then tighten it).
+   `AUTH_SECRET` is generated automatically by Render.
+4. Render builds with `npm ci --include=dev && npm run build`, then runs
+   `npm run db:deploy && npm run db:seed && npm start`, so migrations and the
+   env user are applied on every boot.
+5. Confirm `https://<service>.onrender.com/health` returns `200`.
+
+> Free Render services spin down after inactivity; the first request can take
+> ~50 seconds. Use a paid instance for production traffic.
+
+### 2. Frontend on Vercel
+
+1. In Vercel: **Add New → Project**, import `HardikRajBaral/surgical-Fe`.
+2. Framework preset: **Vite**; build `npm run build`; output `dist`.
+3. Add an environment variable:
+   - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
+   (no trailing slash). This is baked in at build time.
+4. Deploy. `vercel.json` rewrites all routes to `index.html` so deep links like
+   `/login` and `/inventory` work.
+5. Copy the Vercel production URL and set it as `CORS_ORIGIN` on Render, then
+   redeploy the backend.
+
+### 3. Verify
+
+- `GET https://<api>/health` → `{"status":"ok",...}`
+- `GET https://<api>/api/v1/invoices` without a token → `401`
+- Open the Vercel URL, sign in, and check inventory/invoices load.
+- Refresh the page while on `/inventory` to confirm the SPA rewrite works.
+
+### Notes
+
+- Never commit `.env`; Render/Vercel env vars are the production source of truth.
+- `AUTH_PASSWORD` is re-hashed and upserted on each backend boot by `db:seed`.
+- Rotate `AUTH_SECRET` to invalidate all existing access/refresh tokens.
+- If you add a custom domain, update `CORS_ORIGIN` and `VITE_API_BASE_URL`.

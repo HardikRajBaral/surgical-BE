@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: surgical-be
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    autoDeploy: true
+    # --include=dev keeps `prisma`/`tsx` available for migrations and seeding.
+    buildCommand: npm ci --include=dev && npm run build
+    # Apply pending migrations, ensure the env user exists, then start.
+    startCommand: npm run db:deploy && npm run db:seed && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_USERNAME
+        sync: false
+      - key: AUTH_PASSWORD
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AUTH_ACCESS_TOKEN_TTL_MINUTES
+        value: "15"
+      - key: AUTH_REFRESH_TOKEN_TTL_DAYS
+        value: "30"
+      # Set this to your Vercel URL, e.g. https://surgical-fe.vercel.app
+      - key: CORS_ORIGIN
+        sync: false
+      - key: LOG_LEVEL
+        value: info
+      - key: SELLER_COMPANY_NAME
+        value: VitaMed Pvt. Ltd.
+      - key: SELLER_ADDRESS
+        value: Kathmandu, Nepal
+      - key: SELLER_VAT_NUMBER
+        value: ""
+      - key: SELLER_PHONE
+        value: ""
+      - key: DEFAULT_VAT_PERCENT
+        value: "13"
