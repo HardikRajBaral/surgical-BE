@@ -47,6 +47,27 @@ export const InvoiceIdParamsSchema = z.object({
   id: z.string().cuid("Invalid invoice id"),
 });
 
+export const TrashInvoiceSchema = z.object({
+  password: z.string().min(1, "Password is required"),
+  reason: z
+    .string()
+    .trim()
+    .max(500, "Reason is too long")
+    .optional()
+    .transform((value) => value || undefined),
+});
+
+export const ReturnInvoiceSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(500, "Reason is too long")
+    .optional()
+    .transform((value) => value || undefined),
+});
+
 export type CreateInvoiceInput = z.infer<typeof CreateInvoiceSchema>;
 export type InvoiceItemInput = z.infer<typeof InvoiceItemInputSchema>;
+export type TrashInvoiceInput = z.infer<typeof TrashInvoiceSchema>;
+export type ReturnInvoiceInput = z.infer<typeof ReturnInvoiceSchema>;
 

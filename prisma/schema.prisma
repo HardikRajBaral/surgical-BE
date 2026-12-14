@@ -82,10 +82,17 @@ model Invoice {
   sellerAddress String
   sellerVat     String?
   sellerPhone   String?
+  trashedAt     DateTime?
+  trashedBy     String?
+  trashReason   String?
+  returnedAt    DateTime?
+  returnedBy    String?
+  returnReason  String?
   items         InvoiceItem[]
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
+  @@index([trashedAt])
   @@map("invoice")
 }
 

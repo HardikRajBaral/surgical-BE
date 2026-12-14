@@ -31,6 +31,7 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v?.trim() || undefined),
   DEFAULT_VAT_PERCENT: z.coerce.number().min(0).max(100).default(13),
+  INVOICE_TRASH_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
   AUTH_USERNAME: z.string().trim().min(1).default("vitamed"),
   AUTH_PASSWORD: z.string().min(1).default("vitamed@care"),
   AUTH_SECRET: z

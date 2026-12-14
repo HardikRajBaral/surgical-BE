@@ -3,8 +3,14 @@ import type { RequestHandler } from "express";
 import { env } from "../config/env.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { ApiError } from "../lib/api-error.js";
+import { verifyPassword } from "../lib/auth.js";
+import { purgeExpiredTrashedInvoices } from "../lib/invoice-trash.js";
 import { prisma } from "../lib/prisma.js";
-import type { CreateInvoiceInput } from "../lib/validation/invoice.js";
+import type {
+  CreateInvoiceInput,
+  ReturnInvoiceInput,
+  TrashInvoiceInput,
+} from "../lib/validation/invoice.js";
 
 function isPrismaError(error: unknown, code: string): boolean {
   return (
@@ -19,15 +25,36 @@ function round2(value: number): number {
 
 /**
  * GET /api/v1/invoices
- * Lists every invoice with its line items, newest first.
+ * Lists active invoices with their line items, newest first. Returned invoices
+ * stay visible for audit purposes; trashed invoices live in `/trash`.
  */
 export const listInvoices: RequestHandler = async (_req, res) => {
   const invoices = await prisma.invoice.findMany({
+    where: { trashedAt: null },
     include: { items: true },
     orderBy: { createdAt: "desc" },
   });
 
   res.json(invoices);
+};
+
+/**
+ * GET /api/v1/invoices/trash
+ * Lists restorable trashed invoices with their retention deadline.
+ */
+export const listTrashedInvoices: RequestHandler = async (_req, res) => {
+  await purgeExpiredTrashedInvoices();
+
+  const invoices = await prisma.invoice.findMany({
+    where: { trashedAt: { not: null } },
+    include: { items: true },
+    orderBy: { trashedAt: "desc" },
+  });
+
+  res.json({
+    invoices,
+    retentionDays: env.INVOICE_TRASH_RETENTION_DAYS,
+  });
 };
 
 /**
@@ -164,20 +191,136 @@ export const createInvoice: RequestHandler = async (req, res) => {
 };
 
 /**
- * DELETE /api/v1/invoices/:id
+ * POST /api/v1/invoices/:id/trash
+ * Password-protected soft delete. The invoice can be restored until the
+ * retention window expires, after which the scheduled purge removes it.
  */
-export const deleteInvoice: RequestHandler = async (req, res) => {
+export const trashInvoice: RequestHandler = async (req, res) => {
+  const { id } = req.params as { id: string };
+  const input = req.body as TrashInvoiceInput;
+  const actor = req.user?.username ?? "system";
+
+  const user = req.user
+    ? await prisma.user.findUnique({ where: { id: req.user.id } })
+    : null;
+
+  if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
+    // Deliberately not a 401: the API client treats 401 as a dead session and
+    // signs the user out. A wrong password must only fail this action.
+    throw ApiError.forbidden("Incorrect password. The invoice was not deleted.");
+  }
+
+  const invoice = await prisma.invoice.findUnique({
+    where: { id },
+    include: { items: true },
+  });
+
+  if (!invoice) {
+    throw ApiError.notFound(`Invoice ${id} not found`);
+  }
+
+  if (invoice.trashedAt) {
+    throw ApiError.conflict("Invoice is already in Trash");
+  }
+
+  const updated = await prisma.invoice.update({
+    where: { id },
+    data: {
+      trashedAt: new Date(),
+      trashedBy: actor,
+      trashReason: input.reason ?? null,
+    },
+    include: { items: true },
+  });
+
+  res.json(updated);
+};
+
+/**
+ * POST /api/v1/invoices/:id/restore
+ * Moves a trashed invoice back to the active list.
+ */
+export const restoreInvoice: RequestHandler = async (req, res) => {
   const { id } = req.params as { id: string };
 
-  try {
-    await prisma.invoice.delete({ where: { id } });
-    res.status(204).end();
-  } catch (error) {
-    if (isPrismaError(error, "P2025")) {
+  const invoice = await prisma.invoice.findUnique({ where: { id } });
+
+  if (!invoice) {
+    throw ApiError.notFound(`Invoice ${id} not found`);
+  }
+
+  if (!invoice.trashedAt) {
+    throw ApiError.conflict("Invoice is not in Trash");
+  }
+
+  const restored = await prisma.invoice.update({
+    where: { id },
+    data: { trashedAt: null, trashedBy: null, trashReason: null },
+    include: { items: true },
+  });
+
+  res.json(restored);
+};
+
+/**
+ * POST /api/v1/invoices/:id/return
+ * Cancels an invoice and puts every line item's quantity back into inventory.
+ * A returned invoice can only be returned once.
+ */
+export const returnInvoice: RequestHandler = async (req, res) => {
+  const { id } = req.params as { id: string };
+  const input = req.body as ReturnInvoiceInput;
+  const actor = req.user?.username ?? "system";
+
+  const returned = await prisma.$transaction(async (tx) => {
+    const invoice = await tx.invoice.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+
+    if (!invoice) {
       throw ApiError.notFound(`Invoice ${id} not found`);
     }
 
-    throw error;
-  }
+    if (invoice.trashedAt) {
+      throw ApiError.conflict("Restore the invoice before returning it");
+    }
+
+    if (invoice.returnedAt) {
+      throw ApiError.conflict("Invoice has already been returned");
+    }
+
+    const marked = await tx.invoice.updateMany({
+      where: { id, trashedAt: null, returnedAt: null },
+      data: {
+        returnedAt: new Date(),
+        returnedBy: actor,
+        returnReason: input.reason ?? null,
+      },
+    });
+
+    if (marked.count === 0) {
+      throw ApiError.conflict("Invoice has already been returned");
+    }
+
+    for (const item of invoice.items) {
+      if (!item.inventoryId) continue;
+
+      await tx.inventory.updateMany({
+        where: { id: item.inventoryId },
+        data: {
+          quantity: { increment: item.quantity },
+          status: "AVAILABLE",
+        },
+      });
+    }
+
+    return tx.invoice.findUniqueOrThrow({
+      where: { id },
+      include: { items: true },
+    });
+  });
+
+  res.json(returned);
 };
 

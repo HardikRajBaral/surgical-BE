@@ -28,6 +28,12 @@ export const getCountryAnalytics: RequestHandler = async (_req, res) => {
   const items = await prisma.inventory.findMany({
     include: {
       invoiceItems: {
+        where: {
+          invoice: {
+            trashedAt: null,
+            returnedAt: null,
+          },
+        },
         select: {
           quantity: true,
           lineTotal: true,
