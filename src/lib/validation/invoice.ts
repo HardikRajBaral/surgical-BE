@@ -10,6 +10,12 @@ export const CreateInvoiceSchema = z.object({
   invoiceNumber: z.string().trim().min(1, "Invoice number is required"),
   customerName: z.string().trim().min(1, "Buyer name is required"),
   companyName: z.string().trim().min(1, "Buyer company name is required"),
+  customerAddress: z
+    .string()
+    .trim()
+    .max(500, "Buyer address is too long")
+    .optional()
+    .transform((value) => value || undefined),
   vatNumber: z
     .string()
     .trim()

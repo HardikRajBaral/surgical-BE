@@ -132,6 +132,7 @@ export const createInvoice: RequestHandler = async (req, res) => {
           invoiceNumber: input.invoiceNumber,
           customerName: input.customerName,
           companyName: input.companyName,
+          customerAddress: input.customerAddress,
           vatNumber: input.vatNumber,
           subtotal,
           vatRate,
