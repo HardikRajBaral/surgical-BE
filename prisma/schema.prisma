@@ -73,6 +73,7 @@ model Invoice {
   companyName   String
   customerName  String
   customerAddress String?
+  customerType  String?
   subtotal      Float
   vatRate       Float         @default(13)
   vatAmount     Float

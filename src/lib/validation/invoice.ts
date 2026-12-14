@@ -1,5 +1,16 @@
 import { z } from "zod";
 
+export const CUSTOMER_TYPES = [
+  "Retailer",
+  "Dealer",
+  "Wholesaler",
+  "Distributor",
+  "Hospital",
+  "Clinic",
+  "Pharmacy",
+  "Other",
+] as const;
+
 export const InvoiceItemInputSchema = z.object({
   inventoryId: z.string().cuid("Invalid inventory id"),
   quantity: z.int().positive("Quantity must be at least 1"),
@@ -10,6 +21,7 @@ export const CreateInvoiceSchema = z.object({
   invoiceNumber: z.string().trim().min(1, "Invoice number is required"),
   customerName: z.string().trim().min(1, "Buyer name is required"),
   companyName: z.string().trim().min(1, "Buyer company name is required"),
+  customerType: z.enum(CUSTOMER_TYPES).optional().default("Retailer"),
   customerAddress: z
     .string()
     .trim()
