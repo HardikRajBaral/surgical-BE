@@ -85,6 +85,7 @@ model Invoice {
   trashedAt     DateTime?
   trashedBy     String?
   trashReason   String?
+  trashOriginalNumber String?
   returnedAt    DateTime?
   returnedBy    String?
   returnReason  String?

@@ -226,6 +226,10 @@ export const trashInvoice: RequestHandler = async (req, res) => {
   const updated = await prisma.invoice.update({
     where: { id },
     data: {
+      // Release the invoice number immediately so it can be reused, while
+      // keeping the original number for the Trash view and printed copy.
+      invoiceNumber: `${invoice.invoiceNumber}--trash-${invoice.id}`,
+      trashOriginalNumber: invoice.invoiceNumber,
       trashedAt: new Date(),
       trashedBy: actor,
       trashReason: input.reason ?? null,
@@ -253,13 +257,41 @@ export const restoreInvoice: RequestHandler = async (req, res) => {
     throw ApiError.conflict("Invoice is not in Trash");
   }
 
-  const restored = await prisma.invoice.update({
-    where: { id },
-    data: { trashedAt: null, trashedBy: null, trashReason: null },
-    include: { items: true },
+  const originalNumber = invoice.trashOriginalNumber ?? invoice.invoiceNumber;
+
+  const numberConflict = await prisma.invoice.findFirst({
+    where: { invoiceNumber: originalNumber, id: { not: id } },
   });
 
-  res.json(restored);
+  if (numberConflict) {
+    throw ApiError.conflict(
+      `Cannot restore this invoice: number "${originalNumber}" is now used by another invoice`,
+    );
+  }
+
+  try {
+    const restored = await prisma.invoice.update({
+      where: { id },
+      data: {
+        invoiceNumber: originalNumber,
+        trashOriginalNumber: null,
+        trashedAt: null,
+        trashedBy: null,
+        trashReason: null,
+      },
+      include: { items: true },
+    });
+
+    res.json(restored);
+  } catch (error) {
+    if (isPrismaError(error, "P2002")) {
+      throw ApiError.conflict(
+        `Cannot restore this invoice: number "${originalNumber}" is now used by another invoice`,
+      );
+    }
+
+    throw error;
+  }
 };
 
 /**
