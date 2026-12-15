@@ -182,7 +182,7 @@ export const createInvoice: RequestHandler = async (req, res) => {
   } catch (error) {
     if (isPrismaError(error, "P2002")) {
       throw ApiError.conflict(
-        `Invoice with number "${input.invoiceNumber}" already exists`,
+        `Invoice number "${input.invoiceNumber}" is already used by an active or inactive invoice`,
       );
     }
 
@@ -226,10 +226,7 @@ export const trashInvoice: RequestHandler = async (req, res) => {
   const updated = await prisma.invoice.update({
     where: { id },
     data: {
-      // Release the invoice number immediately so it can be reused, while
-      // keeping the original number for the Trash view and printed copy.
-      invoiceNumber: `${invoice.invoiceNumber}--trash-${invoice.id}`,
-      trashOriginalNumber: invoice.invoiceNumber,
+      // Soft delete only: keep the invoice and its number, but mark it inactive.
       trashedAt: new Date(),
       trashedBy: actor,
       trashReason: input.reason ?? null,
